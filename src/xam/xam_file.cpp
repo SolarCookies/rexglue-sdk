@@ -337,8 +337,11 @@ REX_XAM_SHIM_FN(GetFileAttributesA, u32, MappedString lpFileName) {
   return std::to_underlying(entry->attributes);
 }
 
-REX_XAM_SHIM_FN(GetFileAttributesExA, u32, [[maybe_unused]] u32 fInfoLevelId,
-                MappedString lpFileName, MappedVoid lpFileInformation) {
+// GetFileAttributesExA(lpFileName, fInfoLevelId, lpFileInformation), the name first as on Windows: with the first two
+// swapped, the name was read from the info level the caller passes, 0, and a call crashed on guest address 0 (the Xbox
+// Live transaction log's DataFile::GetDataFileSize, once a user signs in).
+REX_XAM_SHIM_FN(GetFileAttributesExA, u32, MappedString lpFileName, [[maybe_unused]] u32 fInfoLevelId,
+                MappedVoid lpFileInformation) {
   const char* path = static_cast<const char*>(lpFileName);
   auto entry = CurrentTitle().file_system.Stat(path);
   if (!entry) {
@@ -358,13 +361,16 @@ REX_XAM_SHIM_FN(GetFileAttributesExA, u32, [[maybe_unused]] u32 fInfoLevelId,
   return 1;
 }
 
-REX_XAM_SHIM_FN(SetFilePointerEx, u32, u32 hFile, u32 dist_high, u32 dist_low,
-                MappedVoid lpNewFilePointer, u32 dwMoveMethod) {
+// The distance is a LARGE_INTEGER passed by value: on the 64 bit guest ABI it travels whole in r4, so the new pointer
+// is r5 and the move method r6 (the original's fsSetFilePointerEx sets r4, r5 = 0 and r6 = 0). Read as two 32 bit
+// halves, the method came from r7, which nobody sets: a stale value above 2 failed the seek.
+REX_XAM_SHIM_FN(SetFilePointerEx, u32, u32 hFile, u64 liDistanceToMove, MappedVoid lpNewFilePointer,
+                u32 dwMoveMethod) {
   auto file = CurrentTitle().objects.Get<rex::kernel::IOpenedFile>(hFile);
   if (!file)
     return 0;
 
-  i64 distance = static_cast<i64>((static_cast<u64>(dist_high) << 32) | dist_low);
+  const i64 distance = static_cast<i64>(liDistanceToMove);
 
   if (dwMoveMethod > kFileEnd)
     return 0;
