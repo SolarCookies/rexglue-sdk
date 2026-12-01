@@ -306,6 +306,9 @@ void ImGuiHost::Initialize() {
 
   io.IniFilename = nullptr;
   io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+  // Every renderer of the host's draw data draws each command from its VtxOffset, so a list past 65536 vertices starts a
+  // new command rather than wrapping its 16 bit indices (many shapes in one window otherwise streak across the screen).
+  io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
 
   ImFontConfig font_config;
   font_config.OversampleH = font_config.OversampleV = 1;
