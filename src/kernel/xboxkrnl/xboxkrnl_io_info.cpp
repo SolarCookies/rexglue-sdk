@@ -248,8 +248,10 @@ u32 NtSetInformationFile_entry(u32 file_handle, GuestPtrT<X_IO_STATUS_BLOCK> io_
         return X_STATUS_INVALID_PARAMETER;
       }
 
+      // 0xFFFFFFFD is ObDosDevices, as in NtCreateFile: no root folder. MoveFileWithProgressA renames with it, so
+      // treating it as a handle failed every rename (the XTS transaction log, and with it crates).
       Pinned<FileObject> root;
-      if (info->root_dir_handle) {
+      if (info->root_dir_handle != 0xFFFFFFFD && info->root_dir_handle != 0) {
         root = kernel::GetCurrent().GetObjectTable().Get<FileObject>(info->root_dir_handle);
         if (!root) {
           return X_STATUS_INVALID_HANDLE;
